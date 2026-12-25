@@ -133,9 +133,21 @@ public class LiveView {
                 exchange.sendResponseHeaders(405, -1);
                 return;
             }
-            final String path = exchange.getRequestURI().getPath().equals("/")
-                    ? index
-                    : "./web" + exchange.getRequestURI().getPath();
+            final String requested = exchange.getRequestURI().getPath();
+            final Path webRoot = Path.of("./web").toAbsolutePath().normalize();
+            final String path;
+            if (requested.equals("/")) {
+                path = index;
+            } else {
+                // Nur Dateien innerhalb von ./web ausliefern (verhindert "../" im Pfad)
+                final Path resolved = webRoot.resolve(requested.substring(1)).normalize();
+                if (!resolved.startsWith(webRoot)) {
+                    exchange.sendResponseHeaders(404, -1);
+                    exchange.close();
+                    return;
+                }
+                path = resolved.toString();
+            }
             try (InputStream stream = new FileInputStream(path)) {
                 final byte[] bytes = stream.readAllBytes();
                 String contentType = Files.probeContentType(Path.of(path));
